@@ -1,0 +1,11 @@
+@import "tailwindcss";
+
+/*
+ * This dashboard commits to a single dark theme (set via Tailwind classes on <body> in
+ * layout.tsx) rather than following prefers-color-scheme — telemetry/chart-heavy UIs read
+ * better with a fixed dark palette. @theme here just exposes the font vars to Tailwind.
+ */
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}

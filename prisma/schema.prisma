@@ -1,0 +1,169 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum SessionType {
+  FP1
+  FP2
+  FP3
+  QUALIFYING
+  SPRINT_QUALIFYING
+  SPRINT
+  RACE
+}
+
+enum SessionStatus {
+  SCHEDULED
+  LIVE
+  COMPLETED
+}
+
+enum TyreCompound {
+  SOFT
+  MEDIUM
+  HARD
+  INTERMEDIATE
+  WET
+  UNKNOWN
+}
+
+model RaceWeekend {
+  id          String   @id @default(cuid())
+  year        Int
+  round       Int
+  circuitName String
+  country     String
+  location    String?
+  startDate   DateTime
+  endDate     DateTime
+
+  meetingKey  Int?     @unique // OpenF1 meeting_key, once known
+
+  sessions    Session[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([year, round])
+  @@index([year])
+}
+
+model Session {
+  id               String        @id @default(cuid())
+  raceWeekendId    String
+  raceWeekend      RaceWeekend   @relation(fields: [raceWeekendId], references: [id], onDelete: Cascade)
+
+  type             SessionType
+  status           SessionStatus @default(SCHEDULED)
+  startTime        DateTime?
+  endTime          DateTime?
+
+  openf1SessionKey Int?          @unique
+
+  drivers          Driver[]      @relation("SessionDrivers")
+  laps             Lap[]
+  stints           TyreStint[]
+  telemetry        Telemetry[]
+
+  lastPolledAt     DateTime?
+
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@unique([raceWeekendId, type])
+  @@index([status])
+  @@index([openf1SessionKey])
+}
+
+model Driver {
+  id           String   @id @default(cuid())
+  driverNumber Int
+  fullName     String
+  broadcastName String?
+  teamName     String
+  teamColor    String?
+  headshotUrl  String?
+  countryCode  String?
+
+  sessions     Session[]   @relation("SessionDrivers")
+  laps         Lap[]
+  stints       TyreStint[]
+  telemetry    Telemetry[]
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([driverNumber, teamName])
+  @@index([driverNumber])
+}
+
+model Lap {
+  id          String   @id @default(cuid())
+  sessionId   String
+  session     Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  driverId    String
+  driver      Driver   @relation(fields: [driverId], references: [id], onDelete: Cascade)
+
+  lapNumber   Int
+  lapTime     Float?   // seconds
+  sector1Time Float?
+  sector2Time Float?
+  sector3Time Float?
+  position    Int?
+  isPitLap    Boolean  @default(false)
+  isPersonalBest Boolean @default(false)
+  compound    TyreCompound?
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([sessionId, driverId, lapNumber])
+  @@index([sessionId, driverId])
+  @@index([sessionId, lapNumber])
+}
+
+model TyreStint {
+  id             String       @id @default(cuid())
+  sessionId      String
+  session        Session      @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  driverId       String
+  driver         Driver       @relation(fields: [driverId], references: [id], onDelete: Cascade)
+
+  stintNumber    Int
+  compound       TyreCompound
+  lapStart       Int
+  lapEnd         Int?
+  tyreAgeAtStart Int          @default(0)
+
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([sessionId, driverId, stintNumber])
+  @@index([sessionId, driverId])
+}
+
+model Telemetry {
+  id         String   @id @default(cuid())
+  sessionId  String
+  session    Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  driverId   String
+  driver     Driver   @relation(fields: [driverId], references: [id], onDelete: Cascade)
+
+  lapNumber  Int
+
+  // Array of time-series samples for the lap:
+  // [{ t, distance, speed, throttle, brake, rpm, drs, gear }]
+  points     Json
+
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([sessionId, driverId, lapNumber])
+  @@index([sessionId, driverId, lapNumber])
+}
