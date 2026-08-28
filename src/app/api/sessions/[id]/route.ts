@@ -21,6 +21,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         },
         orderBy: { driverNumber: "asc" },
       },
+      aiSummary: true,
     },
   });
 

@@ -70,6 +70,7 @@ model Session {
   laps             Lap[]
   stints           TyreStint[]
   telemetry        Telemetry[]
+  aiSummary        AISummary?
 
   lastPolledAt     DateTime?
 
@@ -166,4 +167,17 @@ model Telemetry {
 
   @@unique([sessionId, driverId, lapNumber])
   @@index([sessionId, driverId, lapNumber])
+}
+
+model AISummary {
+  id          String   @id @default(cuid())
+  sessionId   String   @unique
+  session     Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  summary     String   @db.Text
+
+  // Array of { title, description, category } standout moments
+  keyInsights Json
+
+  generatedAt DateTime @default(now())
 }

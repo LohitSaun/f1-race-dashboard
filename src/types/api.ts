@@ -52,6 +52,7 @@ export type SessionDetail = {
   endTime: string | null;
   raceWeekend: { id: string; year: number; round: number; circuitName: string; country: string };
   drivers: DriverSummary[];
+  aiSummary: { summary: string; keyInsights: unknown; generatedAt: string } | null;
 };
 
 export type LapRow = {

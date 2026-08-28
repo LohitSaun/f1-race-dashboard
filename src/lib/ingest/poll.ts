@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { openf1 } from "@/lib/openf1/client";
+import { generateSessionSummary } from "@/lib/ai/generateSummary";
 import { upsertWeekendFromOpenF1Sessions, deriveStatus } from "./upsertWeekend";
 import {
   upsertDriversForSession,
@@ -56,6 +57,16 @@ export async function pollLatestMeeting(): Promise<PollResult> {
     });
 
     result.sessionsIngested.push({ openf1SessionKey: s.session_key, status, lapsUpserted });
+  }
+
+  // Best-effort: a missing/invalid OPENROUTER_API_KEY or a transient AI failure shouldn't
+  // fail the ingestion poll itself — the summary can always be regenerated later.
+  for (const sessionId of result.completedSessionIds) {
+    try {
+      await generateSessionSummary(sessionId);
+    } catch (err) {
+      console.error(`[ingest/poll] AI summary generation failed for session ${sessionId}`, err);
+    }
   }
 
   return result;

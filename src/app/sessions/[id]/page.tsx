@@ -8,6 +8,8 @@ import { RefreshButton } from "@/components/RefreshButton";
 import { SpeedComparisonChart } from "@/components/SpeedComparisonChart";
 import { TyreDegradationChart } from "@/components/TyreDegradationChart";
 import { LapTable } from "@/components/LapTable";
+import { AISummaryPanel } from "@/components/AISummaryPanel";
+import { RaceEngineerChat } from "@/components/RaceEngineerChat";
 import { SESSION_TYPE_LABEL } from "@/lib/format";
 
 export default function SessionPage({ params }: { params: Promise<{ id: string }> }) {
@@ -48,6 +50,13 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
         Round {session.raceWeekend.round}
       </p>
 
+      <section className="mt-10">
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-neutral-500">
+          AI race engineer summary
+        </h2>
+        <AISummaryPanel sessionId={id} aiSummary={session.aiSummary} sessionStatus={session.status} />
+      </section>
+
       {session.drivers.length === 0 ? (
         <p className="mt-10 text-sm text-neutral-500">
           No driver data ingested for this session yet.
@@ -77,6 +86,13 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
               Lap by lap
             </h2>
             <LapTable sessionId={id} drivers={session.drivers} maxLap={maxLap || 1} />
+          </section>
+
+          <section>
+            <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-neutral-500">
+              Ask the race engineer
+            </h2>
+            <RaceEngineerChat sessionId={id} />
           </section>
         </div>
       )}
