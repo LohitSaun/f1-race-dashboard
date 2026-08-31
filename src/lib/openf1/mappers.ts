@@ -1,4 +1,4 @@
-import { SessionType, TyreCompound } from "@/generated/prisma/enums";
+import { SessionType, TyreCompound } from "@prisma/client";
 
 /** Maps OpenF1's `session_name` (e.g. "Practice 1", "Qualifying", "Race") to our enum. */
 export function mapSessionType(sessionName: string): SessionType | null {

@@ -1,6 +1,12 @@
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider      = "prisma-client-js"
+  // "native" covers local dev (e.g. macOS arm64); rhel-openssl-3.0.x is Vercel's
+  // serverless function runtime — without it, `prisma generate` only builds the engine
+  // binary for whatever platform ran it (your machine), and production has no engine at all.
+  // Uses the default node_modules output location: Next.js has built-in file-tracing
+  // support for that location, unlike a custom `output` path (which broke on Vercel —
+  // webpack bundles the route file and mangles Prisma's relative engine-binary lookup).
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {

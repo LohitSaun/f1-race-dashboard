@@ -33,6 +33,4 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# prisma generated client
-/src/generated/prisma
-
+.env*
