@@ -14,6 +14,18 @@ export const OpenF1Session = z.object({
 });
 export type OpenF1Session = z.infer<typeof OpenF1Session>;
 
+export const OpenF1Meeting = z.object({
+  meeting_key: z.number(),
+  meeting_name: z.string(),
+  circuit_short_name: z.string(),
+  country_name: z.string(),
+  location: z.string(),
+  date_start: z.string(),
+  date_end: z.string(),
+  year: z.number(),
+});
+export type OpenF1Meeting = z.infer<typeof OpenF1Meeting>;
+
 export const OpenF1Driver = z.object({
   meeting_key: z.number(),
   session_key: z.number(),
@@ -52,7 +64,8 @@ export const OpenF1Stint = z.object({
   // first-lap incident) can have a stint with no lap boundaries recorded.
   lap_start: z.number().nullish(),
   lap_end: z.number().nullish(),
-  compound: z.string(),
+  // Also nullable — same incomplete-stint cases as lap_start/lap_end above.
+  compound: z.string().nullish(),
   tyre_age_at_start: z.number().nullish(),
 });
 export type OpenF1Stint = z.infer<typeof OpenF1Stint>;

@@ -50,8 +50,11 @@ model RaceWeekend {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  @@unique([year, round])
+  // Not @@unique([year, round]): OpenF1 occasionally lists two distinct meetings that resolve
+  // to the same round in Jolpica's calendar (e.g. 2026 has two separate "Bahrain Grand Prix"
+  // meetings) — round is informational, meetingKey above is the real stable identity.
   @@index([year])
+  @@index([year, round])
 }
 
 model Session {

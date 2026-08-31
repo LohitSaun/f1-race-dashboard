@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   OpenF1Session,
+  OpenF1Meeting,
   OpenF1Driver,
   OpenF1Lap,
   OpenF1Stint,
@@ -75,11 +76,16 @@ export const openf1 = {
     return getJson("sessions", params, OpenF1Session);
   },
 
+  /** Every meeting (race weekend) in a season, including pre-season testing — filter that out by name. */
+  getMeetings(params: { year: number }) {
+    return getJson("meetings", params, OpenF1Meeting);
+  },
+
   getDrivers(params: { session_key: number | "latest" }) {
     return getJson("drivers", params, OpenF1Driver);
   },
 
-  getLaps(params: { session_key: number; driver_number?: number }) {
+  getLaps(params: { session_key: number; driver_number?: number; lap_number?: number }) {
     return getJson("laps", params, OpenF1Lap);
   },
 
