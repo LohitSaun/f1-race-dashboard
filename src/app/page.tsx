@@ -5,6 +5,7 @@ import { useWeekends, useLiveStatus } from "@/lib/queries";
 import { RefreshButton } from "@/components/RefreshButton";
 import { StatusBadge } from "@/components/LiveBadge";
 import { SESSION_TYPE_LABEL } from "@/lib/format";
+import { LandmarkPhoto } from "@/components/LandmarkPhoto";
 
 export default function HomePage() {
   const { data: weekends, isLoading } = useWeekends();
@@ -67,24 +68,35 @@ export default function HomePage() {
               {year}
             </h2>
             <div className="grid gap-3 sm:grid-cols-2">
-              {weekendsByYear.get(year)!.map((weekend) => {
+              {weekendsByYear.get(year)!.map((weekend, index) => {
                 const isLive = weekend.sessions.some((s) => s.status === "LIVE");
+                const isAboveTheFold = year === years[0] && index < 2;
                 return (
                   <Link
                     key={weekend.id}
                     href={`/weekends/${weekend.id}`}
-                    className="rounded-lg border border-neutral-800 bg-neutral-900/50 p-4 transition-colors hover:border-neutral-700 hover:bg-neutral-900"
+                    className="group overflow-hidden rounded-lg border border-neutral-800 bg-neutral-900/50 transition-colors hover:border-neutral-700"
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="font-medium">{weekend.circuitName}</p>
-                        <p className="text-sm text-neutral-500">
-                          {weekend.country} · Round {weekend.round}
-                        </p>
+                    <div className="relative h-32 w-full overflow-hidden bg-neutral-800">
+                      <LandmarkPhoto
+                        circuitName={weekend.circuitName}
+                        className="h-full w-full transition-transform duration-300 group-hover:scale-105"
+                        priority={isAboveTheFold}
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-transparent" />
+                      <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3">
+                        <div>
+                          <p className="font-semibold text-white drop-shadow-sm">
+                            {weekend.circuitName}
+                          </p>
+                          <p className="text-xs text-neutral-300">
+                            {weekend.country} · Round {weekend.round}
+                          </p>
+                        </div>
+                        {isLive && <StatusBadge status="LIVE" />}
                       </div>
-                      {isLive && <StatusBadge status="LIVE" />}
                     </div>
-                    <div className="mt-3 flex flex-wrap gap-1.5">
+                    <div className="flex flex-wrap gap-1.5 p-3">
                       {weekend.sessions.map((s) => (
                         <span
                           key={s.id}
