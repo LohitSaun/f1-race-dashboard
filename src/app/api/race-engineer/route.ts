@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { RaceEngineerRequest } from "@/lib/validation/raceEngineer";
 import { runRaceEngineer, AGENT_MODEL } from "@/lib/agent/runAgent";
 import { openf1Agent } from "@/lib/openf1/client";
+import { acquireRateLimit, clientIp, raceEngineerRules, type RateLimitResult } from "@/lib/rateLimit";
 
 // Allow the agent loop (up to 6 LLM rounds + OpenF1 calls) more than the default time.
 export const maxDuration = 60;
@@ -16,6 +17,9 @@ export const maxDuration = 60;
  *   {"type":"tool_end","round":1,"callId":"..","name":"..","ok":true,"summary":"..","durationMs":12}
  *   {"type":"final","answer":"..","status":"answered","trace":[..],"llmRequests":3,"rounds":3,"usage":{..}}
  * or, if something unexpected breaks: {"type":"error","message":".."}
+ *
+ * Rate limited (free LLM tier): per IP and globally, see raceEngineerRules() in lib/rateLimit.ts.
+ * Over the limit -> HTTP 429 with a Retry-After header and { error, scope, retryAfterSeconds }.
  * A UI reads the stream line by line to show "Checking tyre stints..." while it waits.
  */
 export async function POST(req: Request) {
@@ -26,14 +30,33 @@ export async function POST(req: Request) {
   }
   const { question, sessionKey } = parsed.data;
 
+  // Rate limit FIRST: it also protects the OpenF1 request budget (the session check below hits
+  // OpenF1) and must happen before any parallel burst can get through.
+  let limit: RateLimitResult;
+  try {
+    limit = await acquireRateLimit({ name: "race-engineer", ip: clientIp(req), rules: raceEngineerRules() });
+  } catch (err) {
+    // If we can't count requests we can't protect the free quota, so refuse rather than allow.
+    console.error("[race-engineer] rate limiter unavailable:", err);
+    return NextResponse.json({ error: "The Race Engineer is temporarily unavailable. Try again shortly." }, { status: 503 });
+  }
+  if (!limit.ok) {
+    return NextResponse.json(
+      { error: limit.message, scope: limit.scope, retryAfterSeconds: limit.retryAfterSeconds },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } }
+    );
+  }
+
   // Cheap guard before spending any of the free LLM quota: make sure the session exists.
-  // (One OpenF1 request, cached afterwards.)
+  // (One OpenF1 request, cached afterwards.) A bad session doesn't use up the user's allowance.
   try {
     const [session] = await openf1Agent.getSessions({ session_key: sessionKey });
     if (!session) {
+      await limit.release();
       return NextResponse.json({ error: `No OpenF1 session found with sessionKey ${sessionKey}` }, { status: 404 });
     }
   } catch {
+    await limit.release();
     return NextResponse.json({ error: "Could not reach OpenF1 to check the session. Try again." }, { status: 502 });
   }
 

@@ -187,6 +187,18 @@ model OpenF1Cache {
   fetchedAt DateTime @default(now())
 }
 
+// One row per accepted request against a rate-limited endpoint (see src/lib/rateLimit.ts).
+// Counting rows for a key inside a time window gives "N requests in the last X minutes".
+// `key` holds a hashed IP (never the raw address) or a global bucket name. Rows older than
+// 24h are deleted opportunistically.
+model RateLimitHit {
+  id        String   @id @default(cuid())
+  key       String
+  createdAt DateTime @default(now())
+
+  @@index([key, createdAt])
+}
+
 model AISummary {
   id          String   @id @default(cuid())
   sessionId   String   @unique
