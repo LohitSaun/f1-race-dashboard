@@ -273,7 +273,7 @@ function TurnView({ turn }: { turn: Turn }) {
               : "border border-amber-500/30 bg-amber-500/10 text-amber-200"
           }`}
         >
-          {turn.answer}
+          <FormattedAnswer text={turn.answer} />
         </div>
       )}
 
@@ -285,6 +285,26 @@ function TurnView({ turn }: { turn: Turn }) {
         </p>
       )}
     </div>
+  );
+}
+
+/** Free models sometimes ignore "no markdown" and wrap words in **double asterisks**. This page shows
+ *  plain text, so turn those into bold instead of showing literal asterisks. */
+function FormattedAnswer({ text }: { text: string }) {
+  // The capture group keeps the **bold** pieces in the split result, so we can spot them.
+  const parts = text.split(/(\*\*[^*\n]+\*\*)/g);
+  return (
+    <>
+      {parts.map((part, i) =>
+        part.length > 4 && part.startsWith("**") && part.endsWith("**") ? (
+          <strong key={i} className="font-semibold text-neutral-100">
+            {part.slice(2, -2)}
+          </strong>
+        ) : (
+          part
+        )
+      )}
+    </>
   );
 }
 

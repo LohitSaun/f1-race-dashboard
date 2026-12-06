@@ -6,7 +6,7 @@ import "dotenv/config";
 import assert from "node:assert/strict";
 import OpenAI from "openai";
 import { prisma } from "../src/lib/prisma";
-import { runRaceEngineer, MAX_ROUNDS, type AgentEvent } from "../src/lib/agent/runAgent";
+import { runRaceEngineer, MAX_ROUNDS, SOFT_DEADLINE_MS, type AgentEvent } from "../src/lib/agent/runAgent";
 
 type Body = { messages: Array<Record<string, unknown>>; tool_choice?: string };
 type Step = (body: Body) => unknown;
@@ -38,7 +38,9 @@ const reply = (message: Record<string, unknown>, finish = "stop") => ({
 });
 
 let passed = 0;
+let total = 0;
 async function test(name: string, fn: () => Promise<void>) {
+  total++;
   try {
     await fn();
     passed++;
@@ -86,6 +88,28 @@ async function main() {
     assert.equal(events.filter((e) => e.type === "tool_start").length, 4);
     assert.equal(events.filter((e) => e.type === "tool_end").length, 4);
     assert.deepEqual(res.usage, { promptTokens: 200, completionTokens: 40 });
+    // plenty of time left, so no "answer now" nudge and tools stay allowed
+    assert.equal(calls[1].tool_choice, "auto");
+    assert.ok(!second.some((m) => /Time is almost up/.test(String(m.content))));
+  });
+
+  await test("past the soft deadline: next request forbids tools and tells the model to answer", async () => {
+    let clock = 0; // fake clock: jumps past the deadline while the first request is "running"
+    const { client, calls } = fakeClient([
+      () => {
+        clock = SOFT_DEADLINE_MS + 1;
+        return reply({ content: null, tool_calls: [toolCall("c1", "getNothing", "{}")] }, "tool_calls");
+      },
+      () => reply({ content: "Answer from partial data." }),
+    ]);
+    const res = await runRaceEngineer({ question: "q", sessionKey: 9839, client, now: () => clock });
+    assert.equal(res.status, "answered");
+    assert.equal(res.llmRequests, 2); // stopped gathering data instead of looping on
+    assert.equal(calls[0].tool_choice, "auto");
+    assert.equal(calls[1].tool_choice, "none");
+    const last = calls[1].messages[calls[1].messages.length - 1];
+    assert.equal(last.role, "user");
+    assert.match(String(last.content), /Time is almost up/);
   });
 
   await test(`stops after ${MAX_ROUNDS} rounds; last round forbids tools`, async () => {
@@ -149,7 +173,7 @@ async function main() {
     assert.match(r2.answer, /no answer/);
   });
 
-  console.log(`\n${passed}/6 passed`);
+  console.log(`\n${passed}/${total} passed`);
 }
 
 main()

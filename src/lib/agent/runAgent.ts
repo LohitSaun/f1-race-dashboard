@@ -17,6 +17,14 @@ export const AGENT_MODEL =
   process.env.OPENROUTER_AGENT_MODEL ?? "nvidia/nemotron-3-ultra-550b-a55b:free";
 
 export const MAX_ROUNDS = 6;
+// Time budget. The API route may run for at most ~150s (see maxDuration there), and a free model
+// takes ~8-10s per round, so a broad question can use a lot of that. Once SOFT_DEADLINE_MS has
+// passed we stop gathering data: the next request forbids tools and asks for the answer now.
+export const SOFT_DEADLINE_MS = 55_000;
+const LLM_REQUEST_TIMEOUT_MS = 40_000; // one hung AI request must not eat the whole budget
+const OUT_OF_TIME_NUDGE =
+  "Time is almost up. Answer now using only the data you already have. " +
+  "If something is missing, say what you could not check.";
 const MAX_COMPLETION_TOKENS = 8000; // reasoning models spend part of this "thinking"
 const MAX_TOOL_RESULT_CHARS = 12_000; // safety net; tools already return small summaries
 
@@ -63,6 +71,8 @@ export interface RunAgentOptions {
   signal?: AbortSignal;
   /** Injected in tests so the loop can be checked without spending real LLM requests. */
   client?: Pick<OpenAI, "chat">;
+  /** Injected in tests so the time budget can be checked without waiting. Defaults to Date.now. */
+  now?: () => number;
 }
 
 /** One short line describing a tool result, e.g. "driver=LEC, paceBlocks[12], slowLaps[1]". */
@@ -110,6 +120,9 @@ function describeLlmError(err: unknown): { status: AgentStatus; message: string 
 export async function runRaceEngineer(opts: RunAgentOptions): Promise<AgentResult> {
   const { question, sessionKey, onEvent, signal } = opts;
   const client = opts.client ?? getOpenRouterClient();
+  const now = opts.now ?? Date.now;
+  const startedAt = now();
+  let nudged = false; // the "answer now" message is added once
   const toolDefs = getOpenAITools();
 
   const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
@@ -135,6 +148,13 @@ export async function runRaceEngineer(opts: RunAgentOptions): Promise<AgentResul
     rounds = round;
     onEvent?.({ type: "thinking", round });
 
+    // Last round, or out of time: forbid more tool calls so the model must answer with what it has.
+    const outOfTime = now() - startedAt >= SOFT_DEADLINE_MS;
+    if (outOfTime && !nudged) {
+      messages.push({ role: "user", content: OUT_OF_TIME_NUDGE });
+      nudged = true;
+    }
+
     let response: OpenAI.Chat.ChatCompletion;
     try {
       llmRequests++;
@@ -143,12 +163,11 @@ export async function runRaceEngineer(opts: RunAgentOptions): Promise<AgentResul
           model: AGENT_MODEL,
           messages,
           tools: toolDefs,
-          // Last round: forbid more tool calls so the model must answer with what it has.
-          tool_choice: round === MAX_ROUNDS ? "none" : "auto",
+          tool_choice: round === MAX_ROUNDS || outOfTime ? "none" : "auto",
           max_tokens: MAX_COMPLETION_TOKENS,
         },
         // 1 retry, not the client default of 5: on a free tier every retry spends the daily quota.
-        { maxRetries: 1, signal }
+        { maxRetries: 1, signal, timeout: LLM_REQUEST_TIMEOUT_MS }
       );
     } catch (err) {
       const { status, message } = describeLlmError(err);

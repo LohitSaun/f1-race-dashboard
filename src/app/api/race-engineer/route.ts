@@ -4,8 +4,10 @@ import { runRaceEngineer, AGENT_MODEL } from "@/lib/agent/runAgent";
 import { openf1Agent } from "@/lib/openf1/client";
 import { acquireRateLimit, clientIp, raceEngineerRules, type RateLimitResult } from "@/lib/rateLimit";
 
-// Allow the agent loop (up to 6 LLM rounds + OpenF1 calls) more than the default time.
-export const maxDuration = 60;
+// The agent loop (up to 6 free-model rounds + OpenF1 calls) can take 40-60s on a broad question,
+// so 60s was too close. This project has Vercel's Fluid compute on, which allows longer runs.
+// The agent also stops gathering data after SOFT_DEADLINE_MS (see runAgent.ts), well before this.
+export const maxDuration = 150;
 
 /**
  * POST /api/race-engineer   body: { question: string, sessionKey: number }
