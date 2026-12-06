@@ -9,14 +9,28 @@ import {
   OpenF1Position,
   OpenF1Weather,
   OpenF1Interval,
+  OpenF1Pit,
+  OpenF1RaceControl,
 } from "./types";
+import { throttle } from "./throttle";
+import { readCache, writeCache } from "./cache";
 
 const BASE_URL = "https://api.openf1.org/v1";
+
+interface ClientOptions {
+  /**
+   * Opt-in "safe for the free tier" mode used by the AI agent: check the Postgres cache first,
+   * wait for a rate-limit slot before every network request, and cache what comes back.
+   * Only valid for historical data (cache rows never expire). Ingestion leaves this off.
+   */
+  cached?: boolean;
+}
 
 async function getJson<T>(
   path: string,
   params: Record<string, string | number | boolean | undefined>,
-  schema: z.ZodType<T>
+  schema: z.ZodType<T>,
+  opts: ClientOptions = {}
 ): Promise<T[]> {
   const query = Object.entries(params)
     .filter(([, v]) => v !== undefined)
@@ -32,10 +46,16 @@ async function getJson<T>(
 
   const url = `${BASE_URL}/${path}${query ? `?${query}` : ""}`;
 
+  if (opts.cached) {
+    const hit = await readCache(url);
+    if (hit !== undefined) return z.array(schema).parse(hit);
+  }
+
   const maxRetries = 5;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     let res: Response;
     try {
+      if (opts.cached) await throttle(); // every attempt (incl. retries) counts toward the limit
       res = await fetch(url, { cache: "no-store" });
     } catch (err) {
       // Network-level failure (ECONNRESET, DNS hiccup, etc.) — fetch throws before we ever
@@ -49,6 +69,7 @@ async function getJson<T>(
 
     if (res.status === 404) {
       // OpenF1 returns 404 (instead of an empty array) when a filtered query has no matches.
+      if (opts.cached) await writeCache(url, []);
       return [];
     }
     if (res.status === 429 && attempt < maxRetries) {
@@ -64,62 +85,81 @@ async function getJson<T>(
     }
 
     const json = await res.json();
-    return z.array(schema).parse(json);
+    const parsed = z.array(schema).parse(json); // validate before caching, so bad data isn't stored
+    if (opts.cached) await writeCache(url, json);
+    return parsed;
   }
 
   throw new Error(`OpenF1 ${path} request failed: rate limited after ${maxRetries} retries`);
 }
 
-export const openf1 = {
-  /** Get sessions. Pass meetingKey="latest" to find the current/upcoming meeting. */
-  getSessions(params: { meeting_key?: number | "latest"; session_key?: number; year?: number }) {
-    return getJson("sessions", params, OpenF1Session);
-  },
+function createClient(opts: ClientOptions) {
+  return {
+    /** Get sessions. Pass meetingKey="latest" to find the current/upcoming meeting. */
+    getSessions(params: { meeting_key?: number | "latest"; session_key?: number; year?: number }) {
+      return getJson("sessions", params, OpenF1Session, opts);
+    },
 
-  /** Every meeting (race weekend) in a season, including pre-season testing — filter that out by name. */
-  getMeetings(params: { year: number }) {
-    return getJson("meetings", params, OpenF1Meeting);
-  },
+    /** Every meeting (race weekend) in a season, including pre-season testing — filter that out by name. */
+    getMeetings(params: { year?: number; meeting_key?: number }) {
+      return getJson("meetings", params, OpenF1Meeting, opts);
+    },
 
-  getDrivers(params: { session_key: number | "latest" }) {
-    return getJson("drivers", params, OpenF1Driver);
-  },
+    getDrivers(params: { session_key: number | "latest" }) {
+      return getJson("drivers", params, OpenF1Driver, opts);
+    },
 
-  getLaps(params: { session_key: number; driver_number?: number; lap_number?: number }) {
-    return getJson("laps", params, OpenF1Lap);
-  },
+    getLaps(params: { session_key: number; driver_number?: number; lap_number?: number }) {
+      return getJson("laps", params, OpenF1Lap, opts);
+    },
 
-  getStints(params: { session_key: number; driver_number?: number }) {
-    return getJson("stints", params, OpenF1Stint);
-  },
+    getStints(params: { session_key: number; driver_number?: number }) {
+      return getJson("stints", params, OpenF1Stint, opts);
+    },
 
-  getCarData(params: {
-    session_key: number;
-    driver_number: number;
-    date_gte?: string;
-    date_lte?: string;
-  }) {
-    const { date_gte, date_lte, ...rest } = params;
-    return getJson(
-      "car_data",
-      {
-        ...rest,
-        ...(date_gte ? { "date>=": date_gte } : {}),
-        ...(date_lte ? { "date<=": date_lte } : {}),
-      },
-      OpenF1CarData
-    );
-  },
+    getCarData(params: {
+      session_key: number;
+      driver_number: number;
+      date_gte?: string;
+      date_lte?: string;
+    }) {
+      const { date_gte, date_lte, ...rest } = params;
+      return getJson(
+        "car_data",
+        {
+          ...rest,
+          ...(date_gte ? { "date>=": date_gte } : {}),
+          ...(date_lte ? { "date<=": date_lte } : {}),
+        },
+        OpenF1CarData,
+        opts
+      );
+    },
 
-  getPosition(params: { session_key: number; driver_number?: number }) {
-    return getJson("position", params, OpenF1Position);
-  },
+    getPosition(params: { session_key: number; driver_number?: number }) {
+      return getJson("position", params, OpenF1Position, opts);
+    },
 
-  getWeather(params: { session_key: number }) {
-    return getJson("weather", params, OpenF1Weather);
-  },
+    getWeather(params: { session_key: number }) {
+      return getJson("weather", params, OpenF1Weather, opts);
+    },
 
-  getIntervals(params: { session_key: number; driver_number?: number }) {
-    return getJson("intervals", params, OpenF1Interval);
-  },
-};
+    getPit(params: { session_key: number; driver_number?: number }) {
+      return getJson("pit", params, OpenF1Pit, opts);
+    },
+
+    getRaceControl(params: { session_key: number }) {
+      return getJson("race_control", params, OpenF1RaceControl, opts);
+    },
+
+    getIntervals(params: { session_key: number; driver_number?: number }) {
+      return getJson("intervals", params, OpenF1Interval, opts);
+    },
+  };
+}
+
+/** Plain client: no cache, no throttle. Used by ingestion/backfill/polling. */
+export const openf1 = createClient({});
+
+/** Cached + throttled client for the AI agent's tools (historical data only). */
+export const openf1Agent = createClient({ cached: true });

@@ -104,6 +104,31 @@ export const OpenF1Weather = z.object({
 });
 export type OpenF1Weather = z.infer<typeof OpenF1Weather>;
 
+export const OpenF1Pit = z.object({
+  date: z.string(),
+  session_key: z.number(),
+  driver_number: z.number(),
+  lap_number: z.number().nullish(),
+  // pit_duration = full pit-lane time; stop_duration = stationary time (often null for older data).
+  pit_duration: z.number().nullish(),
+  stop_duration: z.number().nullish(),
+  lane_duration: z.number().nullish(),
+});
+export type OpenF1Pit = z.infer<typeof OpenF1Pit>;
+
+export const OpenF1RaceControl = z.object({
+  date: z.string(),
+  session_key: z.number(),
+  driver_number: z.number().nullish(), // null for messages that aren't about one driver
+  lap_number: z.number().nullish(),
+  category: z.string().nullish(), // "Flag" | "SafetyCar" | "Drs" | "Other" | ...
+  flag: z.string().nullish(),
+  scope: z.string().nullish(), // "Track" | "Sector" | "Driver"
+  sector: z.number().nullish(),
+  message: z.string().nullish(),
+});
+export type OpenF1RaceControl = z.infer<typeof OpenF1RaceControl>;
+
 export const OpenF1Interval = z.object({
   meeting_key: z.number(),
   session_key: z.number(),

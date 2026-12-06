@@ -178,6 +178,15 @@ model Telemetry {
   @@index([sessionId, driverId, lapNumber])
 }
 
+// Cache of raw OpenF1 API responses, keyed by the full request URL. OpenF1 data we query is
+// historical (finished sessions never change), so rows have no expiry — a hit is always valid.
+// Empty results are cached too (OpenF1 404s on "no matches"), so repeat misses cost nothing.
+model OpenF1Cache {
+  url       String   @id
+  body      Json
+  fetchedAt DateTime @default(now())
+}
+
 model AISummary {
   id          String   @id @default(cuid())
   sessionId   String   @unique
