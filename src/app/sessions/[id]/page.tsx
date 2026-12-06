@@ -92,7 +92,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
             <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-neutral-500">
               Ask the race engineer
             </h2>
-            <RaceEngineerChat sessionId={id} />
+            <RaceEngineerChat sessionKey={session.openf1SessionKey} sessionStatus={session.status} />
           </section>
         </div>
       )}

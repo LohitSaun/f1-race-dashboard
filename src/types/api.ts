@@ -50,6 +50,8 @@ export type SessionDetail = {
   status: SessionStatus;
   startTime: string | null;
   endTime: string | null;
+  /** OpenF1's id for this session; the race engineer agent needs it. Null if not linked. */
+  openf1SessionKey: number | null;
   raceWeekend: { id: string; year: number; round: number; circuitName: string; country: string };
   drivers: DriverSummary[];
   aiSummary: { summary: string; keyInsights: unknown; generatedAt: string } | null;
