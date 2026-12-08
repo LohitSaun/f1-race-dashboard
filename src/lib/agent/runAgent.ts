@@ -1,7 +1,7 @@
 import OpenAI from "openai";
 import { getOpenRouterClient } from "@/lib/ai/client";
 import { executeTool, getOpenAITools } from "./tools";
-import { SYSTEM_PROMPT } from "./prompt";
+import { SYSTEM_PROMPT, FORMAT_REMINDER } from "./prompt";
 
 // The agent loop. Each "round" is one LLM request:
 //   1. send the conversation + tool definitions to the model
@@ -127,7 +127,7 @@ export async function runRaceEngineer(opts: RunAgentOptions): Promise<AgentResul
 
   const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
     { role: "system", content: SYSTEM_PROMPT },
-    { role: "user", content: `Session key: ${sessionKey}\n\nQuestion: ${question}` },
+    { role: "user", content: `Session key: ${sessionKey}\n\nQuestion: ${question}\n\n${FORMAT_REMINDER}` },
   ];
 
   const trace: TraceEntry[] = [];

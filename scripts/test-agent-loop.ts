@@ -88,6 +88,9 @@ async function main() {
     assert.equal(events.filter((e) => e.type === "tool_start").length, 4);
     assert.equal(events.filter((e) => e.type === "tool_end").length, 4);
     assert.deepEqual(res.usage, { promptTokens: 200, completionTokens: 40 });
+    // the question is sent with the short format reminder right after it
+    const userMsg = String(calls[0].messages.find((m) => m.role === "user")?.content);
+    assert.match(userMsg, /Question: q\n\n\(Reply in plain prose, at most 150 words/);
     // plenty of time left, so no "answer now" nudge and tools stay allowed
     assert.equal(calls[1].tool_choice, "auto");
     assert.ok(!second.some((m) => /Time is almost up/.test(String(m.content))));
