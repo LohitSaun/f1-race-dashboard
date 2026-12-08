@@ -3,7 +3,7 @@
 // events that actually explain the race (red flag, VSCs, penalties) much later.
 // Usage: npm run racecontrol:test
 import assert from "node:assert/strict";
-import { summariseRaceControl, MAX_EVENTS } from "../src/lib/agent/tools/raceControlSummary";
+import { summariseRaceControl, buildNameMap, MAX_EVENTS } from "../src/lib/agent/tools/raceControlSummary";
 import type { OpenF1RaceControl } from "../src/lib/openf1/types";
 
 let clock = 0;
@@ -129,6 +129,54 @@ test("fromLap/toLap keeps only that stretch", () => {
 test("duplicate messages on the same lap are collapsed", () => {
   const r = summariseRaceControl([other(9, "INCIDENT INVOLVING CAR 5 (BOR) NOTED - TEST"), other(9, "INCIDENT INVOLVING CAR 5 (BOR) NOTED - TEST")]);
   assert.equal(r.events.length, 1);
+});
+
+// The real driver list for the case that went wrong: the model expanded ALB to Alonso (ALO) and
+// LIN to Lawson (LAW). The tool now spells names out so the model never has to guess.
+const drivers = [
+  { acronym: "ALB", name: "Alexander ALBON" },
+  { acronym: "ALO", name: "Fernando ALONSO" },
+  { acronym: "LIN", name: "Arvid LINDBLAD" },
+  { acronym: "LAW", name: "Liam LAWSON" },
+  { acronym: "COL", name: "Franco COLAPINTO" },
+  { acronym: "VER", name: "Max VERSTAPPEN" },
+];
+
+test("buildNameMap title-cases OpenF1's SURNAME style", () => {
+  const m = buildNameMap(drivers);
+  assert.equal(m.get("VER"), "Max Verstappen");
+  assert.equal(m.get("LIN"), "Arvid Lindblad");
+});
+
+test("driver codes in messages become full names (ALB is Albon, not Alonso; LIN is not Lawson)", () => {
+  const log = [
+    other(1, "INCIDENT INVOLVING CAR 23 (ALB) NOTED - FAILING TO FOLLOW RACE DIRECTORS INSTRUCTIONS"),
+    other(5, "FIA STEWARDS: DRIVE THROUGH PENALTY FOR CAR 41 (LIN) - YELLOW FLAG INFRINGEMENT (15:04:49)"),
+    other(7, "FIA STEWARDS: DRIVE THROUGH PENALTY FOR CAR 43 (COL) - YELLOW FLAG INFRINGEMENT (15:04:50)"),
+    other(70, "FIA STEWARDS: 10 SECOND TIME PENALTY FOR CAR 30 (LAW) - YELLOW FLAG INFRINGEMENT (16:44:04)"),
+    other(71, "TURN 1 INCIDENT INVOLVING CARS 55 (SAI) AND 23 (ALB) NOTED - CAUSING A COLLISION (17:04:55)"),
+  ];
+  const text = messages(summariseRaceControl(log, {}, buildNameMap([...drivers, { acronym: "SAI", name: "Carlos SAINZ" }]))).join("\n");
+  assert.match(text, /CAR 23 \(Alexander Albon\) NOTED/);
+  assert.match(text, /DRIVE THROUGH PENALTY FOR CAR 41 \(Arvid Lindblad\)/);
+  assert.match(text, /DRIVE THROUGH PENALTY FOR CAR 43 \(Franco Colapinto\)/);
+  assert.match(text, /10 SECOND TIME PENALTY FOR CAR 30 \(Liam Lawson\)/);
+  assert.match(text, /CARS 55 \(Carlos Sainz\) AND 23 \(Alexander Albon\)/);
+  assert.doesNotMatch(text, /Alonso|\([A-Z]{3}\)/); // no leftover codes, and nobody swapped for Alonso
+});
+
+test("track-limit list uses full names too", () => {
+  const log = [other(6, "CAR 27 (HUL) TIME 1:23.646 DELETED - TRACK LIMITS AT TURN 3 LAP 5 15:40:03"), other(50, "CAR 41 (LIN) TIME 1:30.000 DELETED - TRACK LIMITS AT TURN 3 LAP 49 16:00:00")];
+  const r = summariseRaceControl(log, {}, buildNameMap(drivers));
+  assert.deepEqual(r.trackLimitDeletions, [
+    { driver: "Arvid Lindblad", count: 1, laps: [49] },
+    { driver: "HUL", count: 1, laps: [5] }, // not in the driver list: keeps its code rather than guessing
+  ]);
+});
+
+test("without a driver list the tool still works and keeps the codes", () => {
+  const r = summariseRaceControl([other(5, "FIA STEWARDS: DRIVE THROUGH PENALTY FOR CAR 41 (LIN) - TEST")]);
+  assert.equal(r.events[0].message, "DRIVE THROUGH PENALTY FOR CAR 41 (LIN) - TEST");
 });
 
 console.log(`\n${passed}/${total} passed`);

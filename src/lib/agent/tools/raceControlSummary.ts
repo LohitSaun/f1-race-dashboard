@@ -47,17 +47,37 @@ export interface RaceControlSummary {
   omittedNote?: string;
 }
 
-/** Shorten a message: drop the "FIA STEWARDS:" prefix and "(15:04:49)" clock times. */
-function tidy(message: string): string {
+/** "Max VERSTAPPEN" (how OpenF1 writes it) -> "Max Verstappen". */
+function titleCaseName(name: string): string {
+  return name
+    .split(" ")
+    .map((w) => (w.length > 1 && w === w.toUpperCase() ? w[0] + w.slice(1).toLowerCase() : w))
+    .join(" ");
+}
+
+/**
+ * acronym -> full name, e.g. "LIN" -> "Arvid Lindblad". The race log only carries 3-letter codes
+ * like "(LIN)", and a model asked to expand those from memory sometimes picks the wrong driver
+ * (it once turned ALB into Alonso, who is ALO). So we do the expansion here, from the session's
+ * real driver list, and the model never has to guess.
+ */
+export function buildNameMap(drivers: Array<{ acronym: string; name: string }>): Map<string, string> {
+  return new Map(drivers.map((d) => [d.acronym, titleCaseName(d.name)]));
+}
+
+/** Shorten a message (drop "FIA STEWARDS:" and "(15:04:49)" clock times) and spell out driver codes. */
+function tidy(message: string, names?: Map<string, string>): string {
   return message
     .replace(/^FIA STEWARDS:\s*/i, "")
     .replace(/\s*\(\d{1,2}:\d{2}:\d{2}\)/g, "")
+    .replace(/\(([A-Z]{3})\)/g, (whole, code: string) => (names?.has(code) ? `(${names.get(code)})` : whole))
     .trim();
 }
 
 export function summariseRaceControl(
   all: OpenF1RaceControl[],
-  range: { fromLap?: number; toLap?: number } = {}
+  range: { fromLap?: number; toLap?: number } = {},
+  names?: Map<string, string>
 ): RaceControlSummary {
   const inRange = all.filter(
     (e) =>
@@ -95,7 +115,7 @@ export function summariseRaceControl(
     // "CAR 27 (HUL) TIME 1:23.646 DELETED - TRACK LIMITS AT TURN 3 LAP 5": count per driver.
     if (TRACK_LIMITS.test(message)) {
       const abbr = message.match(/\(([A-Z]{3})\)/)?.[1];
-      const who = abbr ?? (e.driver_number != null ? `#${e.driver_number}` : "unknown");
+      const who = abbr ? (names?.get(abbr) ?? abbr) : e.driver_number != null ? `#${e.driver_number}` : "unknown";
       const offenceLap = Number(message.match(/TRACK LIMITS AT TURN \d+ LAP (\d+)/i)?.[1] ?? e.lap_number);
       const t = trackLimits.get(who) ?? { count: 0, laps: [] };
       t.count++;
@@ -114,7 +134,7 @@ export function summariseRaceControl(
     }
     if (rank == null) continue;
 
-    const text = tidy(message) || (e.flag ? `${e.flag} FLAG` : "");
+    const text = tidy(message, names) || (e.flag ? `${e.flag} FLAG` : "");
     const key = `${e.lap_number}|${text}`;
     if (seen.has(key)) continue;
     seen.add(key);
