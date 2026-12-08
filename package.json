@@ -15,7 +15,8 @@
     "tools:demo": "tsx scripts/run-tools.ts",
     "agent:test": "tsx scripts/test-agent-loop.ts",
     "agent:ask": "tsx scripts/run-agent.ts",
-    "ratelimit:test": "tsx scripts/test-rate-limit.ts"
+    "ratelimit:test": "tsx scripts/test-rate-limit.ts",
+    "racecontrol:test": "tsx scripts/test-race-control.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
